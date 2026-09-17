@@ -134,6 +134,14 @@ class RiscvISA(BaseISA):
         "overlap on in-order CPUs. False restores full commit-blocking "
         "(A/B baseline; fault-only-first always blocks).",
     )
+    vector_offload_moves_in_exec = Param.Bool(
+        False,
+        "Offload element-wise moves and merges (vmv.v.v, masked "
+        "vmerge/vfmerge) as arithmetic, priced per opcode, instead of "
+        "as register-to-register copies through the load/store unit. "
+        "Set it only for a unit whose execution datapath implements "
+        "them (the native vexec_c core); vmvNr.v always copies.",
+    )
     vlen = Param.RiscvVectorLength(
         256,
         "Length of each vector register in bits. \

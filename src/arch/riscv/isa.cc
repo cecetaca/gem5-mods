@@ -311,6 +311,7 @@ ISA::ISA(const Params &p) : BaseISA(p, "riscv"),
         VecOffload::enabled = true;
         VecOffload::decoupledMem = p.vector_offload_decoupled_mem;
         VecOffload::vconfFromStorage = p.vector_offload_vconf_storage;
+        VecOffload::movesInExec = p.vector_offload_moves_in_exec;
     }
 
     _regClasses.push_back(&intRegClass);

@@ -965,6 +965,7 @@ VPinVdMicroInst::generateDisassembly(Addr pc,
 bool VecOffload::enabled = false;
 bool VecOffload::decoupledMem = true;
 bool VecOffload::vconfFromStorage = false;
+bool VecOffload::movesInExec = false;
 VecOffloadBackend *VecOffload::backend = nullptr;
 
 VecOffloadMicroInst::VecOffloadMicroInst(ExtMachInst _machInst,
@@ -1017,7 +1018,14 @@ VecOffloadMicroInst::VecOffloadMicroInst(ExtMachInst _machInst,
     // (the mask selects between two vector operands). Those are moves
     // of register contents, not arithmetic; the unmasked scalar and
     // immediate forms are plain broadcasts and stay arithmetic.
-    if ((rec.vfunct6 == 0x17 && (rec.funct3 == 0x0 || rec.vm == 0)) ||
+    // A unit whose datapath computes moves in place (movesInExec)
+    // takes them as arithmetic too, so they cost a per-opcode latency
+    // (CAPE's Table I prices vmerge at 4) instead of a transfer
+    // through the load/store unit's buffer, which at a 23040-byte
+    // register was ~3,700x that. Which price each form deserves is a
+    // modelling question; see act-gem5/RESTRICTIONS.md.
+    if ((rec.vfunct6 == 0x17 && !VecOffload::movesInExec &&
+         (rec.funct3 == 0x0 || rec.vm == 0)) ||
         (rec.vfunct6 == 0x27 && rec.funct3 == 0x3)) {
         // ...and funct6 0x27 in the OPIVI slot is vmvNr.v, the
         // whole-register move: also a register-to-register copy, just

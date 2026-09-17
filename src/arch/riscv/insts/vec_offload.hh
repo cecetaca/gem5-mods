@@ -181,6 +181,14 @@ struct VecOffload
     // storage before an older offload micro-op commits. The config sets
     // it per CPU model.
     static bool vconfFromStorage;
+    // Send element-wise moves and merges (vmv.v.v, masked vmerge /
+    // vfmerge) to the unit's execution datapath as ordinary
+    // arithmetic, so they take their per-opcode latency. Only a unit
+    // whose datapath implements them (the native vexec_c core) can
+    // take this; the pure-CHP core cannot, and without it they
+    // travel as register-to-register copies through the load/store
+    // unit, whose cost is a buffer transfer rather than a price.
+    static bool movesInExec;
     static VecOffloadBackend *backend;
 };
 
