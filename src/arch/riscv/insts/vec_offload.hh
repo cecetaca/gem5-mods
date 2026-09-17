@@ -150,6 +150,19 @@ class VecOffloadBackend
     // Current value of the vector-to-scalar response word (used when a
     // CPU model completes the collect load with a null packet).
     virtual uint64_t v2sPeekValue() = 0;
+
+    // True while any vector load or store handed off earlier has not
+    // finished its memory traffic. The interlock orders the CPU's
+    // timing accesses against those transfers, but an emulated system
+    // call reads and writes guest memory functionally and never asks
+    // it, so a syscall must wait for this to clear (SystemOp).
+    virtual bool vecMemBusy() const = 0;
+
+    // True while the unit owes anything at all: an arithmetic record,
+    // a parked one, or a memory op. A `fence` waits for this (see
+    // FenceBase), so a timed region closed by one charges the vector
+    // work it issued.
+    virtual bool vecBusy() const = 0;
 };
 
 // Process-wide state (phase 1: single backend / single offloading hart).

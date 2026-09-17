@@ -1336,7 +1336,8 @@ decode QUADRANT default Unknown::unknown() {
         0x03: decode FUNCT3 {
             format FenceOp {
                 0x0: fence({{
-                }}, uint64_t, IsReadBarrier, IsWriteBarrier, No_OpClass);
+                }}, uint64_t, IsReadBarrier, IsWriteBarrier,
+                    IsNonSpeculative, No_OpClass);
                 0x1: fence_i({{
                 }}, uint64_t, IsNonSpeculative, IsSerializeAfter,
                     IsSquashAfter, No_OpClass);
@@ -1373,6 +1374,8 @@ decode QUADRANT default Unknown::unknown() {
                                 // on menvcfg (01 and 11 respectively)
                                 Mem = 0;
                             }
+                // non-speculative so the commit stage asks
+                // FenceBase::commitBlocked before it retires
                         }}, mem_flags = [INVALIDATE, DST_POC]);
                             // mem_flags might need a conditional to add CLEAN
                             // in certain cases; unsure of syntax for that

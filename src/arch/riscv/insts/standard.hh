@@ -71,6 +71,26 @@ class ImmOp : public RiscvStaticInst
 };
 
 /**
+ * Base class for fence and fence.i
+ */
+class FenceBase : public ImmOp<uint64_t>
+{
+  protected:
+    using ImmOp<uint64_t>::ImmOp;
+
+  public:
+    // `fence` (funct3 0) orders memory: its pred/succ fields say that
+    // what precedes it must be finished before what follows may
+    // proceed, and gem5 models that as a read/write barrier on the
+    // CPU's own accesses. An external vector unit's transfers are
+    // this hart's memory accesses too, and its arithmetic feeds them,
+    // so the fence also waits for that unit to go idle. A timed region
+    // closed by a fence (the DC suite's idiom) then charges the vector
+    // work it issued rather than ending with it still in flight.
+    bool commitBlocked(uint64_t seqNum, ThreadContext *tc) const override;
+};
+
+/**
  * Base class for system operations
  */
 class SystemOp : public RiscvStaticInst
@@ -80,6 +100,17 @@ class SystemOp : public RiscvStaticInst
 
     std::string generateDisassembly(
         Addr pc, const loader::SymbolTable *symtab) const override;
+
+  public:
+    // A system call in SE mode (and a semihosting call) is emulated
+    // with functional access to guest memory. That access bypasses the
+    // external memory interlock, so under decoupled vector memory it
+    // would read a buffer before the vector stores that fill it have
+    // landed, or overwrite one an earlier vector load has yet to read.
+    // Hold the instruction at the head until the vector unit's memory
+    // traffic is quiescent -- what the interlock would have enforced
+    // on a kernel's own accesses to user memory.
+    bool commitBlocked(uint64_t seqNum, ThreadContext *tc) const override;
 
   protected:
     Fault executeEBreakOrSemihosting(ExecContext *xc) const;

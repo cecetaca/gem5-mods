@@ -35,6 +35,7 @@
 
 #include "arch/riscv/faults.hh"
 #include "arch/riscv/insts/static_inst.hh"
+#include "arch/riscv/insts/vec_offload.hh"
 #include "arch/riscv/regs/misc.hh"
 #include "arch/riscv/semihosting.hh"
 #include "arch/riscv/utility.hh"
@@ -88,6 +89,24 @@ SystemOp::generateDisassembly(Addr pc, const loader::SymbolTable *symtab) const
     }
 
     return mnemonic;
+}
+
+bool
+FenceBase::commitBlocked(uint64_t seqNum, ThreadContext *tc) const
+{
+    // fence.i synchronizes the instruction stream, not memory
+    return machInst.funct3 == 0 && VecOffload::enabled &&
+           VecOffload::backend && VecOffload::backend->vecBusy();
+}
+
+bool
+SystemOp::commitBlocked(uint64_t seqNum, ThreadContext *tc) const
+{
+    // The transfers progress without the CPU (the external unit and
+    // the memory system are event driven), so waiting on them from
+    // the head of the ROB cannot deadlock.
+    return VecOffload::enabled && VecOffload::backend &&
+           VecOffload::backend->vecMemBusy();
 }
 
 Fault

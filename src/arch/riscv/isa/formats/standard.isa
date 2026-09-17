@@ -469,7 +469,9 @@ def format IOp(code, imm_type='int64_t', imm_code='imm = sext<12>(IMM12);',
 
 def format FenceOp(code, imm_type='int64_t', *opt_flags) {{
     regs = ['destRegIdx(0)','srcRegIdx(0)']
-    iop = InstObjParams(name, Name, 'ImmOp<%s>' % imm_type,
+    # FenceBase carries the wait on an external vector unit
+    base = 'FenceBase' if imm_type == 'uint64_t' else 'ImmOp<%s>' % imm_type
+    iop = InstObjParams(name, Name, base,
         {'code': code, 'imm_code': 'imm = sext<12>(IMM12);',
          'regs': ','.join(regs)}, opt_flags)
     header_output = ImmDeclare.subst(iop)
