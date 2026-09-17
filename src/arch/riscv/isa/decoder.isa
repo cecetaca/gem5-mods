@@ -1333,8 +1333,48 @@ decode QUADRANT default Unknown::unknown() {
             }
         }
 
+        // Custom-0 (opcode 0x0b, OPCODE5=0x02).
+        0x02: decode FUNCT3 {
+            0x5: decode FUNCT7 {
+                // vfredseg32.vs: the SEGMENTED float sum the associative
+                // array performs in hardware -- every run of 32 consecutive
+                // lanes is reduced in parallel.
+                //   Vd[g] = sum(Vs1[32g .. 32g+31])  for g < ceil(vl/32),
+                //   remaining lanes of Vd = 0.
+                // Byte-for-byte the reference study's instruction (its
+                // CHANGELOG section 18), so the two models decode and compute
+                // the same thing: custom-0 R-type, FUNCT3=5, FUNCT7=0x11
+                // (which makes the RVV vm bit read 1), rd = vd, rs1 = source
+                // vector in the RVV vs1 field, rs2 = 0. Emitted by
+                // apps/dc_suite/riscv/src/dc_rvv.h as a .word, since binutils
+                // rejects vector register names in `.insn r`.
+                // Priced as one vred-class instruction, exactly like
+                // vfredusum (SimdFloatReduceAdd; 32 cycles at SEW=32 under
+                // the cape preset). The external unit gets its own op id for
+                // it -- see normalizeOp in act_vec_offload.cc -- because the
+                // encoding reuses the register fields but not funct6.
+                0x11: VectorReduceFloatFormat::vfredseg32_vs({{
+                    (void)Vs2_vu[0];   /* the reduce template names Vs2/Vs1/Vd; keep the operand list whole */
+                    const uint32_t nseg = (this->microVl + 31) / 32;
+                    for (uint32_t g = 0; g < nseg; g++) {
+                        const uint32_t i0 = 32 * g;
+                        const uint32_t i1 = std::min<uint32_t>(i0 + 32,
+                                                               this->microVl);
+                        et acc = ftype<et>(Vs1_vu[i0]);
+                        for (uint32_t i = i0 + 1; i < i1; i++)
+                            acc = fadd<et>(acc, ftype<et>(Vs1_vu[i]));
+                        Vd_vu[g] = acc.v;
+                    }
+                    for (uint32_t g = nseg; g < this->microVl; g++)
+                        Vd_vu[g] = 0;
+                }}, OPFVV, SimdFloatReduceAddOp);
+            }
+        }
+
         0x03: decode FUNCT3 {
             format FenceOp {
+                // non-speculative so the commit stage asks
+                // FenceBase::commitBlocked before it retires
                 0x0: fence({{
                 }}, uint64_t, IsReadBarrier, IsWriteBarrier,
                     IsNonSpeculative, No_OpClass);
@@ -1374,8 +1414,6 @@ decode QUADRANT default Unknown::unknown() {
                                 // on menvcfg (01 and 11 respectively)
                                 Mem = 0;
                             }
-                // non-speculative so the commit stage asks
-                // FenceBase::commitBlocked before it retires
                         }}, mem_flags = [INVALIDATE, DST_POC]);
                             // mem_flags might need a conditional to add CLEAN
                             // in certain cases; unsure of syntax for that

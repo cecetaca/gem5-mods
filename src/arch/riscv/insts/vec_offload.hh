@@ -194,6 +194,21 @@ struct VecOffload
 
 inline bool vecOffloadActive() { return VecOffload::enabled; }
 
+// vfredseg32.vs, the one custom-0 encoding the external unit executes
+// (funct3 5, funct7 0x11). It borrows RVV's register fields, so a record
+// built from it reads correctly -- but funct3 5 means OPFVF everywhere
+// else, and rs1 here names a VECTOR register. Without this test the
+// offload micro-op would declare a source dependency on f[rs1] and read
+// that register as a scalar operand: a false RAW edge in a cycle model,
+// on an instruction that has no scalar operand at all.
+inline bool
+isVfredseg32(uint32_t rawInst)
+{
+    return (rawInst & 0x7f) == 0x0b &&
+           ((rawInst >> 12) & 0x7) == 0x5 &&
+           ((rawInst >> 25) & 0x7f) == 0x11;
+}
+
 } // namespace RiscvISA
 } // namespace gem5
 

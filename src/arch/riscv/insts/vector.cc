@@ -1005,6 +1005,11 @@ VecOffloadMicroInst::VecOffloadMicroInst(ExtMachInst _machInst,
         setSrcRegIdx(_numSrcRegs++, intRegClass[_machInst.rs1]);
         break;
       case 0x5:
+        if (isVfredseg32(_machInst.all)) {
+            // not OPFVF: rs1 is this encoding's vector source
+            scalarSrc = 0;
+            break;
+        }
         scalarSrc = 2;
         setSrcRegIdx(_numSrcRegs++, floatRegClass[_machInst.rs1]);
         break;
