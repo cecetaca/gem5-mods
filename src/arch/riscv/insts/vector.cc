@@ -1503,6 +1503,25 @@ VecOffloadMemMicroInst::VecOffloadMemMicroInst(ExtMachInst _machInst,
         rec.funct3 = 0;
         rec.vm = 1;
         rec.vl = (_vlen / 8) * (_machInst.nf + 1);
+        // nf+1 counts whole REGISTERS here, not segment fields: RVV
+        // 1.0 numbers the transferred registers successively after the
+        // base, so vl8re32.v v16 covers v16..v23 whatever vtype says.
+        // The byte count above already carries that, and the bridge
+        // deliberately zeroes nf in the VLSU's op_id so the length is
+        // not multiplied a second time -- which also drops nf out of
+        // vctrl's hazard extent, vd + (nf+1) * (1 << lmul). Restate
+        // the extent through the one field vctrl has left: an LMUL
+        // whose register count IS nf+1. Nothing else reads vlmul on a
+        // memory record (the VLSU works in bytes and the VRF is
+        // addressed flat), and without this a vl8re32.v issued at
+        // LMUL=1 leaves v17..v23 unprotected against a younger op
+        // that reads them. nf+1 is 1/2/4/8 in every defined encoding;
+        // a reserved one rounds up, which over-protects.
+        uint8_t lg = 0;
+        while ((1u << lg) < unsigned(_machInst.nf) + 1u) {
+            lg++;
+        }
+        rec.vlmul = lg;
     }
     rec.opClass = isStore ? VecOffloadStore : VecOffloadLoad;
 
@@ -1624,6 +1643,25 @@ VecMemIssueMicroInst::VecMemIssueMicroInst(ExtMachInst _machInst,
         rec.funct3 = 0;
         rec.vm = 1;
         rec.vl = (_vlen / 8) * (_machInst.nf + 1);
+        // nf+1 counts whole REGISTERS here, not segment fields: RVV
+        // 1.0 numbers the transferred registers successively after the
+        // base, so vl8re32.v v16 covers v16..v23 whatever vtype says.
+        // The byte count above already carries that, and the bridge
+        // deliberately zeroes nf in the VLSU's op_id so the length is
+        // not multiplied a second time -- which also drops nf out of
+        // vctrl's hazard extent, vd + (nf+1) * (1 << lmul). Restate
+        // the extent through the one field vctrl has left: an LMUL
+        // whose register count IS nf+1. Nothing else reads vlmul on a
+        // memory record (the VLSU works in bytes and the VRF is
+        // addressed flat), and without this a vl8re32.v issued at
+        // LMUL=1 leaves v17..v23 unprotected against a younger op
+        // that reads them. nf+1 is 1/2/4/8 in every defined encoding;
+        // a reserved one rounds up, which over-protects.
+        uint8_t lg = 0;
+        while ((1u << lg) < unsigned(_machInst.nf) + 1u) {
+            lg++;
+        }
+        rec.vlmul = lg;
     }
     rec.opClass = isStore ? VecOffloadStore : VecOffloadLoad;
 
@@ -1703,10 +1741,20 @@ std::vector<StaticInstPtr>
 makeVecOffloadMemMicroops(ExtMachInst emi, const char *mnem, uint32_t elen,
                           uint32_t vlen, bool isStore, VecMemMode mode)
 {
-    if (emi.nf != 0) {
+    if (emi.nf != 0 && mode != VecMemMode::Whole) {
         // segment access: unit-stride, LMUL=1 only (phase-2 scope).
         // Check the encoding's mop bits: the segment constructor
         // templates are shared across unit/strided/indexed forms.
+        //
+        // A whole-register transfer reuses the nf field but not its
+        // meaning, so neither restriction applies to it. There nf+1
+        // is a count of whole registers and vtype is ignored outright
+        // -- RVV 1.0 gives these instructions evl = NFIELDS*VLEN/EEW
+        // "regardless of current settings in vtype and vl", with the
+        // registers "numbered successively after the base". GCC spills
+        // an LMUL=8 group with exactly this (vs8r.v at whatever vtype
+        // happened to be live), and reading vlmul there would refuse a
+        // transfer that does not depend on it.
         panic_if(emi.mop != 0,
                  "%s: only unit-stride segment accesses are supported "
                  "with vector_offload", mnem);
