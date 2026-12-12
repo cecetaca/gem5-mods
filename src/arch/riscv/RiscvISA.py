@@ -111,6 +111,13 @@ class RiscvISA(BaseISA):
     riscv_type = Param.RiscvType("RV64", "RV32 or RV64")
 
     enable_rvv = Param.Bool(True, "Enable vector extension")
+    ap_offload = Param.Bool(
+        False,
+        "Give the AP instructions of the ap_mlir compiler (the custom-0 "
+        "opcode, and ap_run on custom-1) to an external associative "
+        "processor. Requires a registered ApOffloadBackend (see "
+        "arch/riscv/insts/ap_offload.hh).",
+    )
     vector_offload = Param.Bool(
         False,
         "Offload RVV instructions to an external vector unit (one record "
