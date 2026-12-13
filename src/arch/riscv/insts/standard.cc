@@ -35,6 +35,7 @@
 
 #include "arch/riscv/faults.hh"
 #include "arch/riscv/insts/static_inst.hh"
+#include "arch/riscv/insts/ap_offload.hh"
 #include "arch/riscv/insts/vec_offload.hh"
 #include "arch/riscv/regs/misc.hh"
 #include "arch/riscv/semihosting.hh"
@@ -95,7 +96,12 @@ bool
 FenceBase::commitBlocked(uint64_t seqNum, ThreadContext *tc) const
 {
     // fence.i synchronizes the instruction stream, not memory
-    return machInst.funct3 == 0 && VecOffload::enabled &&
+    if (machInst.funct3 != 0)
+        return false;
+    if (ApOffload::enabled && ApOffload::backend &&
+        ApOffload::backend->busy())
+        return true;
+    return VecOffload::enabled &&
            VecOffload::backend && VecOffload::backend->vecBusy();
 }
 

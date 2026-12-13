@@ -28,6 +28,7 @@
  */
 
 #include "arch/riscv/decoder.hh"
+#include "arch/riscv/insts/ap_offload.hh"
 #include "arch/riscv/insts/zcmt.hh"
 #include "arch/riscv/isa.hh"
 #include "arch/riscv/types.hh"
@@ -122,8 +123,16 @@ Decoder::decode(ExtMachInst mach_inst, Addr addr)
             mach_inst.instBits, addr);
 
     StaticInstPtr &si = instMap[mach_inst];
-    if (!si)
-        si = decodeInst(mach_inst);
+    if (!si) {
+        // The AP instructions use the custom opcodes, and the custom-0
+        // space also has an instruction of the external vector unit. So
+        // they do not go through the decode tree: with ap_offload, the
+        // custom opcodes are the AP's.
+        if (ApOffload::enabled && isApInst(mach_inst.instBits))
+            si = new ApOffloadInst(mach_inst);
+        else
+            si = decodeInst(mach_inst);
+    }
 
     si->size(compressed(mach_inst) ? 2 : 4);
 
