@@ -98,6 +98,9 @@ class ApOffloadInst : public RiscvStaticInst
     // The register number of each operand of the record, or -1.
     int regs[3];
     bool waits;   // the CPU waits at the head of the ROB: blocked()
+    // ap_load: it goes to the AP queue at commit, after the older
+    // stores of the CPU are in memory.
+    bool drains = false;
 
     ApOffloadRecord record(ThreadContext *tc) const;
 

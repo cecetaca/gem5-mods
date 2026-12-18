@@ -108,8 +108,13 @@ ApOffloadInst::ApOffloadInst(ExtMachInst _machInst)
          // the counts: of a subarray, and of the count unit of the chain
          (rec.funct3 == 7 && (rec.variant == 1 || rec.variant == 2 ||
                               rec.variant == 5 || rec.variant == 6)));
+    // ap_store holds the head of the ROB until memory has the array.
+    // ap_load gives the CPU nothing, so it goes to the AP queue at
+    // commit as the AP operations do; it only needs the older stores
+    // of the CPU to be in memory (commitBlocked).
     const bool memory =
-        !rec.run && rec.funct3 == 1 && rec.variant >= 2;
+        !rec.run && rec.funct3 == 1 && rec.variant == 3;
+    drains = !rec.run && rec.funct3 == 1 && rec.variant == 2;
     waits = result || memory;
     const uint32_t rd = (inst >> 7) & 0x1f;
     if (result && rd != 0)
@@ -153,6 +158,8 @@ ApOffloadInst::commitBlocked(uint64_t seqNum, ThreadContext *tc) const
 {
     panic_if(!ApOffload::backend,
              "ap_offload is enabled but no ApOffloadBackend is registered");
+    if (drains)
+        return true;    // asked only while older stores are not in memory
     return waits && ApOffload::backend->blocked(seqNum, record(tc), tc);
 }
 
