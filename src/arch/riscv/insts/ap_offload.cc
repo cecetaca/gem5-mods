@@ -170,9 +170,10 @@ ApOffloadInst::commitOffload(uint64_t seqNum, ThreadContext *tc) const
              "ap_offload is enabled but no ApOffloadBackend is registered");
     if (waits)
         return true;    // done in commitBlocked()
-    if (ApOffload::backend->queueFull())
+    const ApOffloadRecord r = record(tc);
+    if (ApOffload::backend->queueFull(r))
         return false;   // bounded queue: hold at the head and try again
-    ApOffload::backend->issue(record(tc), tc);
+    ApOffload::backend->issue(r, tc);
     return true;
 }
 

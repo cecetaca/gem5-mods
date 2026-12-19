@@ -53,8 +53,10 @@ class ApOffloadBackend
 
     // True while the bounded queue of the AP cannot take one more
     // instruction: the commit stage holds the instruction at the head
-    // and tries again each cycle.
-    virtual bool queueFull() = 0;
+    // and tries again each cycle. The backend sees the instruction, so
+    // it can also hold an array load while an older array store to the
+    // same bytes is not yet in memory.
+    virtual bool queueFull(const ApOffloadRecord &rec) = 0;
 
     // An instruction with no result for the CPU. Called from the
     // commit stage as the instruction retires, in program order, after
