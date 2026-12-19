@@ -46,7 +46,7 @@ mnemonicOf(uint32_t inst)
     const uint32_t variant =
         formats[f3] == R4 ? funct2Of(inst) :
         formats[f3] == R ? funct7Of(inst) : 0;
-    static const char *names[8][5] = {
+    static const char *names[8][7] = {
         { "ap_read" },
         { "ap_write_reg", "ap_write_subarrays", "ap_load", "ap_store" },
         { "ap_write" },
@@ -55,10 +55,11 @@ mnemonicOf(uint32_t inst)
         { "ap_update", "ap_update_inv", "ap_update_adjacent" },
         { "ap_write_tags", "ap_write_tags_inv", "ap_write_tags_adjacent",
           "ap_consume_bcast" },
-        { "ap_broadcast_tags", "ap_popcount", "ap_popcount_chain",
-          "ap_set_tags", "ap_masked_set_tags" },
+        { "ap_broadcast_tags", "ap_popcount", "ap_redsum_chain",
+          "ap_set_tags", "ap_masked_set_tags", "ap_popcount_chain",
+          "ap_popcount_shift_chain" },
     };
-    const char *name = variant < 5 ? names[f3][variant] : nullptr;
+    const char *name = variant < 7 ? names[f3][variant] : nullptr;
     return name ? name : "ap_unknown";
 }
 
@@ -104,9 +105,16 @@ ApOffloadInst::ApOffloadInst(ExtMachInst _machInst)
 
     const bool result = !rec.run &&
         (rec.funct3 == 0 ||
-         (rec.funct3 == 7 && (rec.variant == 1 || rec.variant == 2)));
+         // the counts: of a subarray, and of the count unit of the chain
+         (rec.funct3 == 7 && (rec.variant == 1 || rec.variant == 2 ||
+                              rec.variant == 5 || rec.variant == 6)));
+    // ap_store holds the head of the ROB until memory has the array.
+    // ap_load gives the CPU nothing, so it goes to the AP queue at
+    // commit as the AP operations do; it only needs the older stores
+    // of the CPU to be in memory (commitBlocked).
     const bool memory =
-        !rec.run && rec.funct3 == 1 && rec.variant >= 2;
+        !rec.run && rec.funct3 == 1 && rec.variant == 3;
+    drains = !rec.run && rec.funct3 == 1 && rec.variant == 2;
     waits = result || memory;
     const uint32_t rd = (inst >> 7) & 0x1f;
     if (result && rd != 0)
@@ -150,6 +158,8 @@ ApOffloadInst::commitBlocked(uint64_t seqNum, ThreadContext *tc) const
 {
     panic_if(!ApOffload::backend,
              "ap_offload is enabled but no ApOffloadBackend is registered");
+    if (drains)
+        return true;    // asked only while older stores are not in memory
     return waits && ApOffload::backend->blocked(seqNum, record(tc), tc);
 }
 
@@ -160,9 +170,10 @@ ApOffloadInst::commitOffload(uint64_t seqNum, ThreadContext *tc) const
              "ap_offload is enabled but no ApOffloadBackend is registered");
     if (waits)
         return true;    // done in commitBlocked()
-    if (ApOffload::backend->queueFull())
+    const ApOffloadRecord r = record(tc);
+    if (ApOffload::backend->queueFull(r))
         return false;   // bounded queue: hold at the head and try again
-    ApOffload::backend->issue(record(tc), tc);
+    ApOffload::backend->issue(r, tc);
     return true;
 }
 

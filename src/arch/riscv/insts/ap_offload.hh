@@ -53,8 +53,10 @@ class ApOffloadBackend
 
     // True while the bounded queue of the AP cannot take one more
     // instruction: the commit stage holds the instruction at the head
-    // and tries again each cycle.
-    virtual bool queueFull() = 0;
+    // and tries again each cycle. The backend sees the instruction, so
+    // it can also hold an array load while an older array store to the
+    // same bytes is not yet in memory.
+    virtual bool queueFull(const ApOffloadRecord &rec) = 0;
 
     // An instruction with no result for the CPU. Called from the
     // commit stage as the instruction retires, in program order, after
@@ -98,6 +100,9 @@ class ApOffloadInst : public RiscvStaticInst
     // The register number of each operand of the record, or -1.
     int regs[3];
     bool waits;   // the CPU waits at the head of the ROB: blocked()
+    // ap_load: it goes to the AP queue at commit, after the older
+    // stores of the CPU are in memory.
+    bool drains = false;
 
     ApOffloadRecord record(ThreadContext *tc) const;
 

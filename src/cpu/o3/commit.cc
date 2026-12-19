@@ -1262,6 +1262,17 @@ Commit::commitHead(const DynInstPtr &head_inst, unsigned inst_num)
     // never emits, and last so a refusal (bounded external queue
     // full) can stall the head and be retried without any state
     // having changed.
+    //
+    // An instruction that leaves at commit and makes the external unit
+    // read memory (commitBlocked() is true for it) first waits for the
+    // older stores to be in memory. It does not take the
+    // non-speculative path, so the wait is only for those stores.
+    if (head_inst->isVector() && !head_inst->isNonSpeculative() &&
+        (inst_num > 0 || iewStage->hasStoresToWB(tid)) &&
+        head_inst->staticInst->commitBlocked(head_inst->seqNum,
+                                             cpu->tcBase(tid))) {
+        return false;
+    }
     if (head_inst->isVector() &&
         !head_inst->staticInst->commitOffload(head_inst->seqNum,
                                               cpu->tcBase(tid))) {
